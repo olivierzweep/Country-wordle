@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Country Wordle</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --fg: #1d2733; --muted: #5d6b7a; --panel: #ffffff; --line: #d3dae2;
+    --green: #4f9d69; --yellow: #c9a227; --gray: #7a8794; --accent: #1f5f8b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141a21; --fg: #e8edf2; --muted: #9aa8b6; --panel: #1d252e; --line: #33404d;
+      --green: #3f8a5a; --yellow: #a88a1c; --gray: #5b6773; --accent: #6fb1dd;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: Georgia, "Times New Roman", serif;
+    padding: 24px 16px 48px;
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .row-input { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="text"] {
+    flex: 1 1 240px; font: inherit; padding: 10px 12px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  }
+  button {
+    font: inherit; padding: 10px 16px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #message { min-height: 1.5em; margin: 12px 0 0; }
+  #message.error { color: #c0392b; }
+  #message.win { color: var(--green); font-weight: bold; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .tools label { margin-left: auto; color: var(--muted); font-size: .95rem; }
+  #history { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .guess { display: flex; flex-wrap: wrap; gap: 3px; }
+  .tile {
+    width: 30px; height: 30px; line-height: 30px; text-align: center;
+    font: bold 15px/30px "Courier New", monospace; color: #fff; border-radius: 3px;
+  }
+  .green { background: var(--green); }
+  .yellow { background: var(--yellow); }
+  .gray { background: var(--gray); }
+  .legend { margin-top: 20px; color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Country Wordle</h1>
+  <p class="sub">Guess the country by its official name. There is no limit on guesses.</p>
+
+  <div class="panel">
+    <div class="row-input">
+      <input id="guess" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             aria-label="Your guess" placeholder="Type a country name">
+      <button id="guessBtn">Guess</button>
+    </div>
+    <p id="message" role="status"></p>
+    <div class="tools">
+      <button id="giveUp" class="secondary">Give up</button>
+      <button id="newGame" class="secondary">New game</button>
+      <label><input type="checkbox" id="showLength"> Show number of characters</label>
+    </div>
+  </div>
+
+  <div id="history" aria-live="polite"></div>
+  <p class="legend">Green: right letter, right spot. Yellow: right letter, wrong spot. Gray: not in the name (or already used up). Spaces and hyphens count as one character; capitals, accents and apostrophes are ignored.</p>
+</main>
+
+<script>
+// ---------------------------------------------------------------
+// SETTINGS
+// ---------------------------------------------------------------
+const SHOW_LENGTH = false; // true = show the number of characters at the start
+
+// ---------------------------------------------------------------
+// LIST OF COUNTRIES (edit freely: one country per entry)
+// ---------------------------------------------------------------
+const COUNTRIES = [
+  "Afghanistan", "Albania", "Algeria", "Andorra", "Angola",
+  "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria",
+  "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados",
+  "Belarus", "Belgium", "Belize", "Benin", "Bhutan",
+  "Plurinational State of Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei Darussalam",
+  "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cambodia",
+  "Cameroon", "Canada", "Central African Republic", "Chad", "Chile",
+  "China", "Colombia", "Comoros", "Republic of the Congo", "Costa Rica",
+  "Côte d'Ivoire", "Croatia", "Cuba", "Cyprus", "Czechia",
+  "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominica",
+  "Dominican Republic", "Ecuador", "Egypt", "El Salvador",
+  "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini", "Ethiopia",
+  "Fiji", "Finland", "France", "Gabon", "Gambia",
+  "Georgia", "Germany", "Ghana", "Greece", "Grenada",
+  "Guatemala", "Guinea", "Guinea-Bissau", "Guyana", "Haiti",
+  "Honduras", "Hungary", "Iceland", "India", "Indonesia",
+  "Islamic Republic of Iran", "Iraq", "Ireland", "Israel", "Italy",
+  "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya",
+  "Kiribati", "Kosovo", "Kuwait", "Kyrgyzstan", "Lao People's Democratic Republic",
+  "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya",
+  "Liechtenstein", "Lithuania", "Luxembourg", "Madagascar", "Malawi",
+  "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands",
+  "Mauritania", "Mauritius", "Mexico", "Federated States of Micronesia", "Republic of Moldova",
+  "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique",
+  "Myanmar", "Namibia", "Nauru", "Nepal", "Netherlands",
+  "New Zealand", "Nicaragua", "Niger", "Nigeria",
+  "Democratic People's Republic of Korea",
+  "North Macedonia", "Norway", "Oman", "Pakistan", "Palau",
+  "State of Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru",
+  "Philippines", "Poland", "Portugal", "Qatar", "Romania",
+  "Russian Federation", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia",
+  "Saint Vincent and the Grenadines", "Samoa", "San Marino",
+  "Sao Tome and Principe", "Saudi Arabia", "Senegal", "Serbia",
+  "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia",
+  "Solomon Islands", "Somalia", "South Africa", "Republic of Korea",
+  "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname",
+  "Sweden", "Switzerland", "Syrian Arab Republic", "Taiwan", "Tajikistan",
+  "United Republic of Tanzania", "Thailand", "Timor-Leste", "Togo", "Tonga",
+  "Trinidad and Tobago", "Tunisia", "Türkiye", "Turkmenistan", "Tuvalu",
+  "Uganda", "Ukraine", "United Arab Emirates",
+  "United Kingdom of Great Britain and Northern Ireland",
+  "United States of America", "Uruguay", "Uzbekistan", "Vanuatu", "Vatican City",
+  "Bolivarian Republic of Venezuela", "Viet Nam", "Yemen", "Zambia", "Zimbabwe"
+];
+
+// ---------------------------------------------------------------
+// HELPER FUNCTIONS
+// ---------------------------------------------------------------
+// lowercase, no accents, no apostrophes, hyphens count as spaces, collapse spaces
+function normalize(text) {
+  return text
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/-/g, " ")
+    .split(/\s+/).filter(Boolean).join(" ");
+}
+
+// normalized name -> original name
+const LOOKUP = new Map(COUNTRIES.map(c => [normalize(c), c]));
+if (LOOKUP.size !== COUNTRIES.length) {
+  console.warn("Two entries in COUNTRIES are identical after normalizing.");
+}
+
+// Wordle-style scoring: returns "green" / "yellow" / "gray" for each character of the guess
+function scoreGuess(guess, answer) {
+  const result = new Array(guess.length).fill("gray");
+  const remaining = {};
+  for (let i = 0; i < answer.length; i++) {
+    if (i < guess.length && guess[i] === answer[i]) {
+      result[i] = "green";
+    } else {
+      remaining[answer[i]] = (remaining[answer[i]] || 0) + 1;
+    }
+  }
+  for (let i = 0; i < guess.length; i++) {
+    if (result[i] !== "green" && remaining[guess[i]] > 0) {
+      result[i] = "yellow";
+      remaining[guess[i]]--;
+    }
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------
+// THE GAME
+// ---------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const input = $("guess"), message = $("message"), history = $("history");
+let secretOriginal, secret, attempts, finished;
+
+function say(text, cls) {
+  message.textContent = text;
+  message.className = cls || "";
+}
+
+function lengthText() {
+  return $("showLength").checked
+    ? `The country has ${secret.length} characters (spaces and hyphens count as 1).`
+    : "";
+}
+
+function startGame() {
+  secretOriginal = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)];
+  secret = normalize(secretOriginal);
+  attempts = 0;
+  finished = false;
+  history.innerHTML = "";
+  input.value = "";
+  input.disabled = false;
+  $("guessBtn").disabled = false;
+  $("giveUp").disabled = false;
+  say(lengthText());
+  input.focus();
+}
+
+function endGame() {
+  finished = true;
+  input.disabled = true;
+  $("guessBtn").disabled = true;
+  $("giveUp").disabled = true;
+}
+
+function addRow(guess, colors) {
+  const row = document.createElement("div");
+  row.className = "guess";
+  [...guess].forEach((ch, i) => {
+    const tile = document.createElement("span");
+    tile.className = "tile " + colors[i];
+    tile.textContent = ch === " " ? "␣" : ch.toUpperCase();
+    row.appendChild(tile);
+  });
+  history.prepend(row); // newest guess on top
+}
+
+function submitGuess() {
+  if (finished) return;
+  const guess = normalize(input.value);
+  if (!guess) return;
+  if (!LOOKUP.has(guess)) {
+    say("That is not in the country list. Check your spelling and try again.", "error");
+    return;
+  }
+  attempts++;
+  addRow(guess, scoreGuess(guess, secret));
+  input.value = "";
+  if (guess === secret) {
+    say(`Correct! The country is ${secretOriginal}. Guesses needed: ${attempts}.`, "win");
+    endGame();
+  } else {
+    say(lengthText());
+  }
+}
+
+$("guessBtn").addEventListener("click", submitGuess);
+input.addEventListener("keydown", e => { if (e.key === "Enter") submitGuess(); });
+$("giveUp").addEventListener("click", () => {
+  if (finished) return;
+  say(`The country was: ${secretOriginal}`);
+  endGame();
+});
+$("newGame").addEventListener("click", startGame);
+$("showLength").addEventListener("change", () => { if (!finished) say(lengthText()); });
+
+$("showLength").checked = SHOW_LENGTH;
+startGame();
+</script>
+</body>
+</html>
