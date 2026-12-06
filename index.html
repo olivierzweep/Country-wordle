@@ -12,12 +12,14 @@
     --bg: #e6f1fb; --fg: #14213d; --muted: #4a5d78; --panel: #ffffff; --line: #c3d3e6;
     --green: #2e9e5b; --yellow: #f2b705; --gray: #8793a2;
     --accent: #d7263d; --blue: #1d5fa8; --on-accent: #ffffff;
+    --plate: rgba(255, 255, 255, 0.86);
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #101a2b; --fg: #eef3fa; --muted: #9db0c9; --panel: #18253b; --line: #2c3d59;
       --green: #2f8f58; --yellow: #d9a404; --gray: #5a6677;
       --accent: #ef5b6d; --blue: #6aa9e9; --on-accent: #101a2b;
+      --plate: rgba(16, 26, 43, 0.88);
     }
   }
   * { box-sizing: border-box; }
@@ -27,16 +29,20 @@
     font-family: Georgia, "Times New Roman", serif;
     padding: 24px 16px 48px;
   }
-  main { max-width: 760px; margin: 0 auto; }
+  main {
+    max-width: 760px; margin: 0 auto; padding: 20px;
+    background: var(--plate); border-radius: 12px;
+  }
   h1 {
     font: 1.3rem/1.4 "Press Start 2P", "Courier New", monospace;
     margin: 0 0 8px; color: var(--fg);
   }
   p.sub { margin: 0 0 4px; color: var(--muted); }
-  #flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 20px; }
-  #flags canvas {
-    width: 60px; height: 40px; image-rendering: pixelated;
-    border: 2px solid var(--fg);
+  #flags {
+    position: fixed; inset: 0; z-index: -1;
+    background-repeat: repeat;
+    image-rendering: pixelated;
+    opacity: 0.75;
   }
   .panel {
     background: var(--panel); border: 1px solid var(--line);
@@ -240,46 +246,134 @@ const secretOriginal = COUNTRIES[ORDER[TODAY % COUNTRIES.length]];
 const secret = normalize(secretOriginal);
 
 // ---------------------------------------------------------------
-// PIXEL-ART FLAGS (decoration)
+// PIXEL-ART FLAGS (background decoration)
 // ---------------------------------------------------------------
-const FW = 15, FH = 10;   // each flag is 15 x 10 pixels, scaled up with CSS
+const FW = 15, FH = 10;   // each flag is 15 x 10 pixels
+const GAP = 3;            // empty pixels between flags
+const COLS = 9;           // flags per row in the repeating tile
+const SCALE = 5;          // 1 flag pixel = 5 screen pixels (bigger number = bigger flags)
+
 const stripesH = cols => (x, y) => cols[Math.floor(y * cols.length / FH)];
 const stripesV = cols => (x, y) => cols[Math.floor(x * cols.length / FW)];
+// weighted stripes: list of [color, weight]
+const bandsH = list => {
+  const total = list.reduce((s, b) => s + b[1], 0);
+  return (x, y) => {
+    let acc = 0;
+    for (const [col, w] of list) { acc += w; if ((y + 0.5) / FH * total <= acc) return col; }
+    return list[list.length - 1][0];
+  };
+};
+const inDisc = (cx, cy, r) => (x, y) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r;
+const withDisc = (base, color, cx, cy, r) => {
+  const inside = inDisc(cx, cy, r);
+  return (x, y) => inside(x, y) ? color : base(x, y);
+};
+const plainDisc = (bg, fg, cx, cy, r) => withDisc(() => bg, fg, cx, cy, r);
 const nordic = (bg, cross) => (x, y) => (x === 4 || x === 5 || y === 4 || y === 5) ? cross : bg;
-const japan = (x, y) =>
-  ((x + 0.5 - 7.5) ** 2 + (y + 0.5 - 5) ** 2 <= 9) ? "#BC002D" : "#FFFFFF";
+
+const norway = (x, y) => {
+  const vx = x >= 3 && x <= 6, hy = y >= 3 && y <= 6;
+  if (!vx && !hy) return "#BA0C2F";
+  return ((x >= 4 && x <= 5) || (y >= 4 && y <= 5)) ? "#00205B" : "#FFFFFF";
+};
+const switzerland = (x, y) =>
+  ((x >= 6 && x <= 8 && y >= 2 && y <= 7) || (y >= 4 && y <= 5 && x >= 4 && x <= 10)) ? "#FFFFFF" : "#D52B1E";
+const czechia = (x, y) => {
+  if (x + 0.5 <= 7.5 * (1 - Math.abs(y + 0.5 - 5) / 5)) return "#11457E";
+  return y < 5 ? "#FFFFFF" : "#D7141A";
+};
+const canada = (x, y) => {
+  if (x < 4 || x >= 11) return "#D52B1E";
+  return (Math.abs(x + 0.5 - 7.5) <= 1.5 && Math.abs(y + 0.5 - 5) <= 2.5) ? "#D52B1E" : "#FFFFFF";
+};
+const usa = (x, y) => (x < 6 && y < 5) ? "#3C3B6E" : (y % 2 === 0 ? "#B22234" : "#FFFFFF");
+const brazil = (x, y) => {
+  if ((x + 0.5 - 7.5) ** 2 + (y + 0.5 - 5) ** 2 <= 4) return "#002776";
+  if (Math.abs(x + 0.5 - 7.5) / 6 + Math.abs(y + 0.5 - 5) / 3.5 <= 1) return "#FFDF00";
+  return "#009C3B";
+};
+const jamaica = (x, y) => {
+  const dx = Math.abs((x + 0.5) / FW - 0.5), dy = Math.abs((y + 0.5) / FH - 0.5);
+  if (Math.abs(dx - dy) < 0.07) return "#FED100";
+  return dx > dy ? "#000000" : "#009B3A";
+};
 const spain = (x, y) => (y < 3 || y >= 7) ? "#AA151B" : "#F1BF00";
 
 const FLAGS = [
-  stripesH(["#AE1C28", "#FFFFFF", "#21468B"]),   // Netherlands
-  stripesV(["#0055A4", "#FFFFFF", "#EF4135"]),   // France
-  stripesH(["#000000", "#DD0000", "#FFCE00"]),   // Germany
-  stripesV(["#009246", "#FFFFFF", "#CE2B37"]),   // Italy
-  stripesV(["#169B62", "#FFFFFF", "#FF883E"]),   // Ireland
-  stripesV(["#000000", "#FAE042", "#ED2939"]),   // Belgium
-  stripesH(["#FFFFFF", "#DC143C"]),              // Poland
-  japan,                                          // Japan
-  nordic("#006AA7", "#FECC02"),                   // Sweden
-  nordic("#C8102E", "#FFFFFF"),                   // Denmark
-  stripesH(["#ED2939", "#FFFFFF", "#ED2939"]),   // Austria
-  spain,                                          // Spain
-  stripesH(["#CD2A3E", "#FFFFFF", "#436F4D"])    // Hungary
+  stripesH(["#AE1C28", "#FFFFFF", "#21468B"]),      // Netherlands
+  stripesV(["#0055A4", "#FFFFFF", "#EF4135"]),      // France
+  stripesH(["#000000", "#DD0000", "#FFCE00"]),      // Germany
+  stripesV(["#009246", "#FFFFFF", "#CE2B37"]),      // Italy
+  stripesV(["#169B62", "#FFFFFF", "#FF883E"]),      // Ireland
+  stripesV(["#000000", "#FAE042", "#ED2939"]),      // Belgium
+  stripesH(["#FFFFFF", "#DC143C"]),                 // Poland
+  plainDisc("#FFFFFF", "#BC002D", 7.5, 5, 3),       // Japan
+  nordic("#006AA7", "#FECC02"),                     // Sweden
+  nordic("#C8102E", "#FFFFFF"),                     // Denmark
+  stripesH(["#ED2939", "#FFFFFF", "#ED2939"]),      // Austria
+  spain,                                            // Spain
+  stripesH(["#CD2A3E", "#FFFFFF", "#436F4D"]),      // Hungary
+  stripesH(["#FFFFFF", "#0039A6", "#D52B1E"]),      // Russia
+  stripesH(["#ED2939", "#FFFFFF", "#00A1DE"]),      // Luxembourg
+  stripesH(["#FFFFFF", "#00966E", "#D62612"]),      // Bulgaria
+  stripesH(["#0072CE", "#000000", "#FFFFFF"]),      // Estonia
+  stripesH(["#FDB913", "#006A44", "#C1272D"]),      // Lithuania
+  stripesV(["#002B7F", "#FCD116", "#CE1126"]),      // Romania
+  stripesV(["#14B53A", "#FCD116", "#CE1126"]),      // Mali
+  stripesV(["#008751", "#FFFFFF", "#008751"]),      // Nigeria
+  stripesV(["#CE1126", "#FCD116", "#009460"]),      // Guinea
+  stripesH(["#009E60", "#FCD116", "#3A75C4"]),      // Gabon
+  stripesH(["#1EB53A", "#FFFFFF", "#0072C6"]),      // Sierra Leone
+  stripesH(["#CE1126", "#FFFFFF", "#000000"]),      // Yemen
+  stripesH(["#D90012", "#0033A0", "#F2A800"]),      // Armenia
+  stripesH(["#CE1126", "#FFFFFF"]),                 // Indonesia
+  stripesH(["#0057B7", "#FFD700"]),                 // Ukraine
+  stripesH(["#D52B1E", "#F9E300", "#007934"]),      // Bolivia
+  stripesH(["#078930", "#FCDD09", "#DA121A"]),      // Ethiopia
+  bandsH([["#FCD116", 2], ["#003893", 1], ["#CE1126", 1]]),                              // Colombia
+  bandsH([["#A51931", 1], ["#F4F5F8", 1], ["#2D2A4A", 2], ["#F4F5F8", 1], ["#A51931", 1]]), // Thailand
+  withDisc(stripesH(["#CE1126", "#FCD116", "#006B3F"]), "#000000", 7.5, 5, 1.3),         // Ghana
+  withDisc(stripesH(["#FF9933", "#FFFFFF", "#138808"]), "#000080", 7.5, 5, 1.2),         // India
+  plainDisc("#006A4E", "#F42A41", 6.75, 5, 3),      // Bangladesh
+  plainDisc("#4AADD6", "#FFDE00", 6.5, 5, 3),       // Palau
+  withDisc(stripesV(["#006847", "#FFFFFF", "#CE1126"]), "#8B5A2B", 7.5, 5, 1.4),         // Mexico
+  canada,                                           // Canada
+  switzerland,                                      // Switzerland
+  czechia,                                          // Czechia
+  usa,                                              // United States
+  brazil,                                           // Brazil
+  jamaica,                                          // Jamaica
+  norway,                                           // Norway
+  nordic("#FFFFFF", "#003580")                      // Finland
 ];
 
 function drawFlags() {
-  const box = document.getElementById("flags");
-  FLAGS.forEach(colorAt => {
-    const canvas = document.createElement("canvas");
-    canvas.width = FW; canvas.height = FH;
-    const ctx = canvas.getContext("2d");
-    for (let y = 0; y < FH; y++) {
-      for (let x = 0; x < FW; x++) {
-        ctx.fillStyle = colorAt(x, y);
-        ctx.fillRect(x, y, 1, 1);
+  const rows = Math.ceil(FLAGS.length / COLS);
+  const cw = FW + GAP, ch = FH + GAP;
+  const canvas = document.createElement("canvas");
+  canvas.width = COLS * cw;
+  canvas.height = rows * ch;
+  const ctx = canvas.getContext("2d");
+
+  for (let n = 0; n < rows * COLS; n++) {
+    const colorAt = FLAGS[n % FLAGS.length];          // repeats flags if the last row is not full
+    const r = Math.floor(n / COLS), c = n % COLS;
+    const baseX = c * cw + (r % 2) * (cw >> 1);       // every other row is shifted sideways
+    const y0 = r * ch;
+    for (const shift of [0, -canvas.width]) {         // draw twice so shifted flags wrap around the tile edge
+      for (let y = 0; y < FH; y++) {
+        for (let x = 0; x < FW; x++) {
+          ctx.fillStyle = colorAt(x, y);
+          ctx.fillRect(baseX + shift + x, y0 + y, 1, 1);
+        }
       }
     }
-    box.appendChild(canvas);
-  });
+  }
+
+  const el = document.getElementById("flags");
+  el.style.backgroundImage = `url(${canvas.toDataURL()})`;
+  el.style.backgroundSize = `${canvas.width * SCALE}px ${canvas.height * SCALE}px`;
 }
 
 // ---------------------------------------------------------------
