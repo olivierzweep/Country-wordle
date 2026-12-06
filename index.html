@@ -4,15 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Country Wordle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f5f7fa; --fg: #1d2733; --muted: #5d6b7a; --panel: #ffffff; --line: #d3dae2;
-    --green: #4f9d69; --yellow: #c9a227; --gray: #7a8794; --accent: #1f5f8b;
+    --bg: #e6f1fb; --fg: #14213d; --muted: #4a5d78; --panel: #ffffff; --line: #c3d3e6;
+    --green: #2e9e5b; --yellow: #f2b705; --gray: #8793a2;
+    --accent: #d7263d; --blue: #1d5fa8; --on-accent: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #141a21; --fg: #e8edf2; --muted: #9aa8b6; --panel: #1d252e; --line: #33404d;
-      --green: #3f8a5a; --yellow: #a88a1c; --gray: #5b6773; --accent: #6fb1dd;
+    :root {
+      --bg: #101a2b; --fg: #eef3fa; --muted: #9db0c9; --panel: #18253b; --line: #2c3d59;
+      --green: #2f8f58; --yellow: #d9a404; --gray: #5a6677;
+      --accent: #ef5b6d; --blue: #6aa9e9; --on-accent: #101a2b;
     }
   }
   * { box-sizing: border-box; }
@@ -23,42 +28,62 @@
     padding: 24px 16px 48px;
   }
   main { max-width: 760px; margin: 0 auto; }
-  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-  p.sub { margin: 0 0 20px; color: var(--muted); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  h1 {
+    font: 1.3rem/1.4 "Press Start 2P", "Courier New", monospace;
+    margin: 0 0 8px; color: var(--fg);
+  }
+  p.sub { margin: 0 0 4px; color: var(--muted); }
+  #flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 20px; }
+  #flags canvas {
+    width: 60px; height: 40px; image-rendering: pixelated;
+    border: 2px solid var(--fg);
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-top: 4px solid var(--accent); border-radius: 8px; padding: 16px;
+  }
   .row-input { display: flex; gap: 8px; flex-wrap: wrap; }
   input[type="text"] {
     flex: 1 1 240px; font: inherit; padding: 10px 12px; border-radius: 6px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+    border: 2px solid var(--line); background: var(--bg); color: var(--fg);
   }
   button {
     font: inherit; padding: 10px 16px; border-radius: 6px; cursor: pointer;
-    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    border: 2px solid var(--accent); background: var(--accent); color: var(--on-accent);
   }
-  button.secondary { background: transparent; color: var(--accent); }
+  button.secondary { background: transparent; color: var(--blue); border-color: var(--blue); }
   button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  #timer { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  #timer[hidden] { display: none; }
+  #timerTrack { flex: 1; height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
+  #timerBar { height: 100%; width: 100%; background: var(--green); transition: width .1s linear; }
+  #timerBar.low { background: var(--accent); }
+  #timerText { font-family: "Courier New", monospace; min-width: 3.5em; text-align: right; }
   #message { min-height: 1.5em; margin: 12px 0 0; }
-  #message.error { color: #c0392b; }
+  #message.error { color: var(--accent); }
   #message.win { color: var(--green); font-weight: bold; }
   .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .tools label { margin-left: auto; color: var(--muted); font-size: .95rem; }
   #history { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
   .guess { display: flex; flex-wrap: wrap; gap: 3px; }
   .tile {
-    width: 30px; height: 30px; line-height: 30px; text-align: center;
+    width: 30px; height: 30px; text-align: center;
     font: bold 15px/30px "Courier New", monospace; color: #fff; border-radius: 3px;
   }
   .green { background: var(--green); }
-  .yellow { background: var(--yellow); }
+  .yellow { background: var(--yellow); color: #14213d; }
   .gray { background: var(--gray); }
+  .missed { color: var(--muted); font-style: italic; }
   .legend { margin-top: 20px; color: var(--muted); font-size: .9rem; }
 </style>
 </head>
 <body>
 <main>
   <h1>Country Wordle</h1>
-  <p class="sub">Guess the country by its official name. There is no limit on guesses.</p>
+  <p class="sub" id="dayLabel"></p>
+  <p class="sub">Guess today's country by its official name.</p>
+  <div id="flags" aria-hidden="true"></div>
 
   <div class="panel">
     <div class="row-input">
@@ -66,16 +91,19 @@
              aria-label="Your guess" placeholder="Type a country name">
       <button id="guessBtn">Guess</button>
     </div>
+    <div id="timer" hidden>
+      <div id="timerTrack"><div id="timerBar"></div></div>
+      <span id="timerText"></span>
+    </div>
     <p id="message" role="status"></p>
     <div class="tools">
       <button id="giveUp" class="secondary">Give up</button>
-      <button id="newGame" class="secondary">New game</button>
       <label><input type="checkbox" id="showLength"> Show number of characters</label>
     </div>
   </div>
 
   <div id="history" aria-live="polite"></div>
-  <p class="legend">Green: right letter, right spot. Yellow: right letter, wrong spot. Gray: not in the name (or already used up). Spaces and hyphens count as one character; capitals, accents and apostrophes are ignored.</p>
+  <p class="legend">Green: right letter, right spot. Yellow: right letter, wrong spot. Gray: not in the name (or already used up). From your second guess on, you have 15 seconds per guess. Spaces and hyphens count as one character; capitals, accents and apostrophes are ignored.</p>
 </main>
 
 <script>
@@ -173,11 +201,107 @@ function scoreGuess(guess, answer) {
 }
 
 // ---------------------------------------------------------------
+// DAILY SETTINGS
+// ---------------------------------------------------------------
+const TIME_LIMIT = 15;                      // seconds per guess, from the 2nd guess on
+const LAUNCH_DATE = new Date(2026, 11, 6);  // day of puzzle #1 (months start at 0: 11 = December)
+const STORAGE_KEY = "countryWordle.v1";
+
+// ---------------------------------------------------------------
+// TODAY'S COUNTRY (the same for everyone on the same date)
+// ---------------------------------------------------------------
+function dayNumber(d) {
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+
+function mulberry32(seed) {          // small seeded random generator
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffledIndices(n) {        // fixed shuffle: every country appears once per cycle
+  const rand = mulberry32(20261206);
+  const idx = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx;
+}
+
+const TODAY = dayNumber(new Date());
+const PUZZLE_NO = TODAY - dayNumber(LAUNCH_DATE) + 1;
+const ORDER = shuffledIndices(COUNTRIES.length);
+const secretOriginal = COUNTRIES[ORDER[TODAY % COUNTRIES.length]];
+const secret = normalize(secretOriginal);
+
+// ---------------------------------------------------------------
+// PIXEL-ART FLAGS (decoration)
+// ---------------------------------------------------------------
+const FW = 15, FH = 10;   // each flag is 15 x 10 pixels, scaled up with CSS
+const stripesH = cols => (x, y) => cols[Math.floor(y * cols.length / FH)];
+const stripesV = cols => (x, y) => cols[Math.floor(x * cols.length / FW)];
+const nordic = (bg, cross) => (x, y) => (x === 4 || x === 5 || y === 4 || y === 5) ? cross : bg;
+const japan = (x, y) =>
+  ((x + 0.5 - 7.5) ** 2 + (y + 0.5 - 5) ** 2 <= 9) ? "#BC002D" : "#FFFFFF";
+const spain = (x, y) => (y < 3 || y >= 7) ? "#AA151B" : "#F1BF00";
+
+const FLAGS = [
+  stripesH(["#AE1C28", "#FFFFFF", "#21468B"]),   // Netherlands
+  stripesV(["#0055A4", "#FFFFFF", "#EF4135"]),   // France
+  stripesH(["#000000", "#DD0000", "#FFCE00"]),   // Germany
+  stripesV(["#009246", "#FFFFFF", "#CE2B37"]),   // Italy
+  stripesV(["#169B62", "#FFFFFF", "#FF883E"]),   // Ireland
+  stripesV(["#000000", "#FAE042", "#ED2939"]),   // Belgium
+  stripesH(["#FFFFFF", "#DC143C"]),              // Poland
+  japan,                                          // Japan
+  nordic("#006AA7", "#FECC02"),                   // Sweden
+  nordic("#C8102E", "#FFFFFF"),                   // Denmark
+  stripesH(["#ED2939", "#FFFFFF", "#ED2939"]),   // Austria
+  spain,                                          // Spain
+  stripesH(["#CD2A3E", "#FFFFFF", "#436F4D"])    // Hungary
+];
+
+function drawFlags() {
+  const box = document.getElementById("flags");
+  FLAGS.forEach(colorAt => {
+    const canvas = document.createElement("canvas");
+    canvas.width = FW; canvas.height = FH;
+    const ctx = canvas.getContext("2d");
+    for (let y = 0; y < FH; y++) {
+      for (let x = 0; x < FW; x++) {
+        ctx.fillStyle = colorAt(x, y);
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    box.appendChild(canvas);
+  });
+}
+
+// ---------------------------------------------------------------
+// SAVED PROGRESS (so refreshing the page does not reset today's game)
+// ---------------------------------------------------------------
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s && s.day === TODAY) return s;
+  } catch (e) {}
+  return { day: TODAY, guesses: [], status: "playing" };  // guesses: text, or null = missed turn
+}
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+const state = loadState();
+
+// ---------------------------------------------------------------
 // THE GAME
 // ---------------------------------------------------------------
 const $ = id => document.getElementById(id);
-const input = $("guess"), message = $("message"), history = $("history");
-let secretOriginal, secret, attempts, finished;
+const input = $("guess"), message = $("message"), historyBox = $("history");
 
 function say(text, cls) {
   message.textContent = text;
@@ -190,27 +314,6 @@ function lengthText() {
     : "";
 }
 
-function startGame() {
-  secretOriginal = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)];
-  secret = normalize(secretOriginal);
-  attempts = 0;
-  finished = false;
-  history.innerHTML = "";
-  input.value = "";
-  input.disabled = false;
-  $("guessBtn").disabled = false;
-  $("giveUp").disabled = false;
-  say(lengthText());
-  input.focus();
-}
-
-function endGame() {
-  finished = true;
-  input.disabled = true;
-  $("guessBtn").disabled = true;
-  $("giveUp").disabled = true;
-}
-
 function addRow(guess, colors) {
   const row = document.createElement("div");
   row.className = "guess";
@@ -220,40 +323,116 @@ function addRow(guess, colors) {
     tile.textContent = ch === " " ? "␣" : ch.toUpperCase();
     row.appendChild(tile);
   });
-  history.prepend(row); // newest guess on top
+  historyBox.prepend(row);   // newest guess on top
 }
 
+function addMissedRow() {
+  const row = document.createElement("div");
+  row.className = "missed";
+  row.textContent = "Time's up: missed guess";
+  historyBox.prepend(row);
+}
+
+// ---- timer ----
+let timerId = null, deadline = 0;
+
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+  $("timer").hidden = true;
+}
+
+function startTimer() {
+  stopTimer();
+  deadline = Date.now() + TIME_LIMIT * 1000;
+  $("timer").hidden = false;
+  tick();
+  timerId = setInterval(tick, 100);
+}
+
+function tick() {
+  const left = deadline - Date.now();
+  if (left <= 0) { timeUp(); return; }
+  $("timerBar").style.width = (left / (TIME_LIMIT * 1000) * 100) + "%";
+  $("timerBar").classList.toggle("low", left <= 5000);
+  $("timerText").textContent = Math.ceil(left / 1000) + " s";
+}
+
+function timeUp() {
+  state.guesses.push(null);          // a missed turn counts as a guess
+  saveState();
+  addMissedRow();
+  say("Time's up! That counts as a guess.", "error");
+  startTimer();
+}
+
+// ---- finishing ----
+function finish(text, cls) {
+  stopTimer();
+  input.disabled = true;
+  $("guessBtn").disabled = true;
+  $("giveUp").disabled = true;
+  say(text + " A new country arrives tomorrow.", cls);
+}
+
+function finalMessage() {
+  if (state.status === "won") {
+    finish(`Correct! The country is ${secretOriginal}. Guesses needed: ${state.guesses.length}.`, "win");
+  } else {
+    finish(`The country was: ${secretOriginal}.`);
+  }
+}
+
+// ---- guessing ----
 function submitGuess() {
-  if (finished) return;
+  if (state.status !== "playing") return;
   const guess = normalize(input.value);
   if (!guess) return;
   if (!LOOKUP.has(guess)) {
     say("That is not in the country list. Check your spelling and try again.", "error");
     return;
   }
-  attempts++;
+  state.guesses.push(guess);
   addRow(guess, scoreGuess(guess, secret));
   input.value = "";
   if (guess === secret) {
-    say(`Correct! The country is ${secretOriginal}. Guesses needed: ${attempts}.`, "win");
-    endGame();
+    state.status = "won";
+    saveState();
+    finalMessage();
   } else {
+    saveState();
     say(lengthText());
+    startTimer();     // timer for the next guess starts after every guess
   }
 }
 
 $("guessBtn").addEventListener("click", submitGuess);
 input.addEventListener("keydown", e => { if (e.key === "Enter") submitGuess(); });
 $("giveUp").addEventListener("click", () => {
-  if (finished) return;
-  say(`The country was: ${secretOriginal}`);
-  endGame();
+  if (state.status !== "playing") return;
+  state.status = "gaveup";
+  saveState();
+  finalMessage();
 });
-$("newGame").addEventListener("click", startGame);
-$("showLength").addEventListener("change", () => { if (!finished) say(lengthText()); });
+$("showLength").addEventListener("change", () => {
+  if (state.status === "playing") say(lengthText());
+});
 
-$("showLength").checked = SHOW_LENGTH;
-startGame();
+// ---- start ----
+function init() {
+  drawFlags();
+  $("dayLabel").textContent = `Daily puzzle #${PUZZLE_NO}`;
+  $("showLength").checked = SHOW_LENGTH;
+  state.guesses.forEach(g => g === null ? addMissedRow() : addRow(g, scoreGuess(g, secret)));
+  if (state.status === "playing") {
+    say(lengthText());
+    if (state.guesses.length > 0) startTimer();
+    input.focus();
+  } else {
+    finalMessage();
+  }
+}
+init();
 </script>
 </body>
 </html>
