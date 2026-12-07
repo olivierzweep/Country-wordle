@@ -91,6 +91,13 @@
   .bar { height: 100%; background: var(--blue); }
   .bar.mine { background: var(--green); }
 
+  a.btn {
+    display: inline-block; font: inherit; padding: 10px 16px; border-radius: 6px;
+    border: 2px solid var(--blue); background: transparent; color: var(--blue);
+    text-decoration: none; cursor: pointer;
+  }
+  a.btn[hidden] { display: none; }
+
 </style>
 </head>
 <body>
@@ -113,6 +120,8 @@
     <p id="message" role="status"></p>
     <div class="tools">
       <button id="giveUp" class="secondary">Give up</button>
+      <a id="practiceLink" class="btn" href="?practice">Practice game</a>
+      <a id="dailyLink" class="btn" href="./" hidden>Back to daily game</a>
       <label><input type="checkbox" id="showLength"> Show number of characters</label>
     </div>
   </div>
@@ -199,6 +208,46 @@ const LOOKUP = new Map(COUNTRIES.map(c => [normalize(c), c]));
 if (LOOKUP.size !== COUNTRIES.length) {
   console.warn("Two entries in COUNTRIES are identical after normalizing.");
 }
+
+// ---------------------------------------------------------------
+// AUTOCORRECT (only for guesses that are very close to one country)
+// ---------------------------------------------------------------
+const AUTOCORRECT = true;   // false = no autocorrect at all
+
+// number of edits (insert, delete, replace, swap neighbours) between two strings
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  const d = Array.from({ length: m + 1 }, (_, i) => {
+    const row = new Array(n + 1).fill(0);
+    row[0] = i;
+    return row;
+  });
+  for (let j = 0; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return d[m][n];
+}
+
+// returns the normalized name of the one clearly closest country, or null
+function findClose(guess) {
+  if (!AUTOCORRECT) return null;
+  let best = null, bestD = Infinity, tie = false;
+  for (const key of LOOKUP.keys()) {
+    const dist = editDistance(guess, key);
+    if (dist < bestD) { bestD = dist; best = key; tie = false; }
+    else if (dist === bestD) { tie = true; }
+  }
+  if (best === null || tie || bestD === 0) return null;
+  const limit = best.length < 6 ? 0 : best.length < 12 ? 2 : 3;   // allowed mistakes
+  return bestD <= limit ? best : null;
+}  
 
 // Wordle-style scoring: returns "green" / "yellow" / "gray" for each character of the guess
 function scoreGuess(guess, answer) {
@@ -503,11 +552,17 @@ function finalMessage() {
 // ---- guessing ----
 function submitGuess() {
   if (state.status !== "playing") return;
-  const guess = normalize(input.value);
+  let guess = normalize(input.value);
   if (!guess) return;
+  let corrected = "";
   if (!LOOKUP.has(guess)) {
-    say("That is not in the country list. Check your spelling and try again.", "error");
-    return;
+    const fix = findClose(guess);
+    if (!fix) {
+      say("That is not in the country list. Check your spelling and try again.", "error");
+      return;
+    }
+    corrected = `Autocorrected "${input.value.trim()}" to "${LOOKUP.get(fix)}". `;
+    guess = fix;
   }
   state.guesses.push(guess);
   addRow(guess, scoreGuess(guess, secret));
@@ -518,6 +573,7 @@ function submitGuess() {
     finalMessage();
   } else {
     saveState();
+    say(lengthText());
     say(lengthText());
     startTimer();     // timer for the next guess starts after every guess
   }
@@ -612,7 +668,7 @@ function renderStats(s) {
 }
 
 async function showStats() {
-  if (!API_ON) return;
+  if (!API_ON || PRACTICE) return;
   $("stats").hidden = false;
   $("statsBody").textContent = "Loading…";
   try {
@@ -637,7 +693,14 @@ async function showStats() {
 // ---- start ----
 function init() {
   drawFlags();
-  $("dayLabel").textContent = `Daily puzzle #${PUZZLE_NO}`;
+  if (PRACTICE) {
+    $("dayLabel").textContent = "Practice game (not counted in the statistics)";
+    $("practiceLink").textContent = "New practice game";
+    $("dailyLink").href = location.pathname;
+    $("dailyLink").hidden = false;
+  } else {
+    $("dayLabel").textContent = `Daily puzzle #${PUZZLE_NO}`;
+  }
   $("showLength").checked = SHOW_LENGTH;
   state.guesses.forEach(g => g === null ? addMissedRow() : addRow(g, scoreGuess(g, secret)));
   if (state.status === "playing") {
