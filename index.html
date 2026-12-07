@@ -82,6 +82,15 @@
   .gray { background: var(--gray); }
   .missed { color: var(--muted); font-style: italic; }
   .legend { margin-top: 20px; color: var(--muted); font-size: .9rem; }
+  
+  #stats { margin-top: 20px; }
+  #stats[hidden] { display: none; }
+  #stats h2 { font: 0.85rem/1.4 "Press Start 2P", "Courier New", monospace; margin: 0 0 12px; }
+  .barRow { display: grid; grid-template-columns: 3em 1fr 3em; gap: 8px; align-items: center; margin: 4px 0; }
+  .barTrack { background: var(--line); border-radius: 4px; height: 16px; overflow: hidden; }
+  .bar { height: 100%; background: var(--blue); }
+  .bar.mine { background: var(--green); }
+
 </style>
 </head>
 <body>
@@ -106,6 +115,11 @@
       <button id="giveUp" class="secondary">Give up</button>
       <label><input type="checkbox" id="showLength"> Show number of characters</label>
     </div>
+  </div>
+
+  <div class="panel" id="stats" hidden>
+    <h2>Today's statistics</h2>
+    <div id="statsBody"></div>
   </div>
 
   <div id="history" aria-live="polite"></div>
@@ -467,6 +481,7 @@ function finish(text, cls) {
   $("guessBtn").disabled = true;
   $("giveUp").disabled = true;
   say(text + " A new country arrives tomorrow.", cls);
+  submitResult().then(showStats);
 }
 
 function finalMessage() {
@@ -511,6 +526,93 @@ $("giveUp").addEventListener("click", () => {
 $("showLength").addEventListener("change", () => {
   if (state.status === "playing") say(lengthText());
 });
+
+// ---------------------------------------------------------------
+// LEADERBOARD (Supabase)
+// ---------------------------------------------------------------
+const SUPABASE_URL = "https://bhfumdkxslocnibwsoto.supabase.co"; 
+const SUPABASE_KEY = "sb_publishable_isy56MFLK71Syf-nFwyqbg_l51Y3m0j";
+const API_ON = !SUPABASE_URL.includes("YOUR-PROJECT");
+const API_HEADERS = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
+
+function clientId() {
+  try {
+    let id = localStorage.getItem("countryWordle.client");
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem("countryWordle.client", id); }
+    return id;
+  } catch (e) { return crypto.randomUUID(); }
+}
+
+async function submitResult() {
+  if (!API_ON || state.submitted) return;
+  if (typeof PRACTICE !== "undefined" && PRACTICE) return;   // practice games are not counted
+  try {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/results", {
+      method: "POST",
+      headers: { ...API_HEADERS, Prefer: "return=minimal" },
+      body: JSON.stringify({
+        puzzle: PUZZLE_NO,
+        client_id: clientId(),
+        guesses: state.guesses.length,
+        won: state.status === "won"
+      })
+    });
+    if (r.ok || r.status === 409) {      // 409 = this browser already submitted today
+      state.submitted = true;
+      saveState();
+    }
+  } catch (e) {}
+}
+
+function renderStats(s) {
+  const body = $("statsBody");
+  body.textContent = "";
+  const p = document.createElement("p");
+  p.textContent = `${s.players} player${s.players === 1 ? "" : "s"} today, ${s.solved} solved it` +
+    (s.avg !== null ? `, on average in ${s.avg} guesses` : "") +
+    (s.all_avg !== null ? ` (all days: ${s.all_avg})` : "") + ".";
+  body.appendChild(p);
+
+  // guess counts of 10 or more are grouped into one bar
+  const buckets = new Array(10).fill(0);
+  for (const [k, v] of Object.entries(s.dist || {})) buckets[Math.min(Number(k), 10) - 1] += v;
+  const max = Math.max(1, ...buckets);
+  const mine = state.status === "won" ? Math.min(state.guesses.length, 10) : 0;
+
+  buckets.forEach((count, i) => {
+    const row = document.createElement("div");
+    row.className = "barRow";
+    const label = document.createElement("span");
+    label.textContent = i === 9 ? "10+" : String(i + 1);
+    const track = document.createElement("div");
+    track.className = "barTrack";
+    const bar = document.createElement("div");
+    bar.className = "bar" + (mine === i + 1 ? " mine" : "");
+    bar.style.width = (count / max * 100) + "%";
+    track.appendChild(bar);
+    const num = document.createElement("span");
+    num.textContent = String(count);
+    row.append(label, track, num);
+    body.appendChild(row);
+  });
+}
+
+async function showStats() {
+  if (!API_ON) return;
+  $("stats").hidden = false;
+  $("statsBody").textContent = "Loading…";
+  try {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/get_stats", {
+      method: "POST",
+      headers: API_HEADERS,
+      body: JSON.stringify({ p_puzzle: PUZZLE_NO })
+    });
+    if (!r.ok) throw new Error(r.status);
+    renderStats(await r.json());
+  } catch (e) {
+    $("statsBody").textContent = "Statistics are not available right now.";
+  }
+} 
 
 // ---- start ----
 function init() {
