@@ -224,6 +224,7 @@ function scoreGuess(guess, answer) {
 // DAILY SETTINGS
 // ---------------------------------------------------------------
 const TIME_LIMIT = 30;                      // seconds per guess, from the 2nd guess on
+const TIMER_ON = false;                      // false = no timer at all
 const LAUNCH_DATE = new Date(2026, 11, 6);  // day of puzzle #1 (months start at 0: 11 = December)
 const STORAGE_KEY = "countryWordle.v1";
 
@@ -252,11 +253,14 @@ function shuffledIndices(n) {        // fixed shuffle: every country appears onc
   }
   return idx;
 }
-
+  
+const PRACTICE = new URLSearchParams(location.search).has("practice");
 const TODAY = dayNumber(new Date());
 const PUZZLE_NO = TODAY - dayNumber(LAUNCH_DATE) + 1;
 const ORDER = shuffledIndices(COUNTRIES.length);
-const secretOriginal = COUNTRIES[ORDER[TODAY % COUNTRIES.length]];
+const secretOriginal = PRACTICE
+  ? COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)]
+  : COUNTRIES[ORDER[TODAY % COUNTRIES.length]];
 const secret = normalize(secretOriginal);
 
 // ---------------------------------------------------------------
@@ -394,13 +398,16 @@ function drawFlags() {
 // SAVED PROGRESS (so refreshing the page does not reset today's game)
 // ---------------------------------------------------------------
 function loadState() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (s && s.day === TODAY) return s;
-  } catch (e) {}
-  return { day: TODAY, guesses: [], status: "playing" };  // guesses: text, or null = missed turn
+  if (!PRACTICE) {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s && s.day === TODAY) return s;
+    } catch (e) {}
+  }
+  return { day: TODAY, guesses: [], status: "playing" };
 }
 function saveState() {
+  if (PRACTICE) return;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 }
 const state = loadState();
@@ -451,6 +458,7 @@ function stopTimer() {
 }
 
 function startTimer() {
+  if (!TIMER_ON) return;
   stopTimer();
   deadline = Date.now() + TIME_LIMIT * 1000;
   $("timer").hidden = false;
