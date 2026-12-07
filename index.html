@@ -543,6 +543,8 @@ function clientId() {
   } catch (e) { return crypto.randomUUID(); }
 }
 
+let lastError = "";
+
 async function submitResult() {
   if (!API_ON || state.submitted) return;
   if (typeof PRACTICE !== "undefined" && PRACTICE) return;   // practice games are not counted
@@ -560,8 +562,12 @@ async function submitResult() {
     if (r.ok || r.status === 409) {      // 409 = this browser already submitted today
       state.submitted = true;
       saveState();
+    } else {
+      lastError = `Saving your result failed (HTTP ${r.status}): ` + await r.text();
     }
-  } catch (e) {}
+  } catch (e) {
+    lastError = "Saving your result failed: " + e;
+  }
 }
 
 function renderStats(s) {
@@ -609,6 +615,12 @@ async function showStats() {
     });
     if (!r.ok) throw new Error(r.status);
     renderStats(await r.json());
+    if (lastError) {
+      const p = document.createElement("p");
+      p.className = "error";
+      p.textContent = lastError;
+      $("statsBody").appendChild(p);
+    }
   } catch (e) {
     $("statsBody").textContent = "Statistics are not available right now.";
   }
