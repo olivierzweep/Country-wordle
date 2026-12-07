@@ -140,7 +140,6 @@
       <button id="giveUp" class="secondary">Give up</button>
       <a id="practiceLink" class="btn" href="?practice">Practice game</a>
       <a id="dailyLink" class="btn" href="./" hidden>Back to daily game</a>
-      <label><input type="checkbox" id="showLength"> Show number of characters</label>
     </div>
   </div>
 
@@ -493,7 +492,7 @@ function say(text, cls) {
 }
 
 function lengthText() {
-  return $("showLength").checked
+  return SHOW_LENGTH
     ? `The country has ${secret.length} characters (spaces and hyphens count as 1).`
     : "";
 }
@@ -607,9 +606,6 @@ $("giveUp").addEventListener("click", () => {
   state.status = "gaveup";
   saveState();
   finalMessage();
-});
-$("showLength").addEventListener("change", () => {
-  if (state.status === "playing") say(lengthText());
 });
 
 // ---------------------------------------------------------------
@@ -759,7 +755,6 @@ function init() {
   } else {
     $("dayLabel").textContent = `Daily puzzle #${PUZZLE_NO}`;
   }
-  $("showLength").checked = SHOW_LENGTH;
   state.guesses.forEach(g => g === null ? addMissedRow() : addRow(g, scoreGuess(g, secret)));
   if (state.status === "playing") {
     say(lengthText());
