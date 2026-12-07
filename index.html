@@ -98,6 +98,24 @@
   }
   a.btn[hidden] { display: none; }
 
+  body { padding-bottom: 210px; }   /* room for the keyboard */
+  #keyboard {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    padding: 10px 6px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--panel); border-top: 3px solid var(--accent);
+  }
+  .keyRow { display: flex; justify-content: center; gap: 4px; max-width: 520px; margin: 0 auto 4px; }
+  .key {
+    flex: 1 1 0; max-width: 44px; height: 38px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 5px; background: var(--line); color: var(--fg);
+    font: bold 14px "Courier New", monospace;
+  }
+  .key.wide { max-width: 220px; font-size: 12px; letter-spacing: 0.1em; }
+  .key.green  { background: var(--green);  color: #fff; }
+  .key.yellow { background: var(--yellow); color: #14213d; }
+  .key.gray   { background: var(--gray);   color: #fff; }
+  
 </style>
 </head>
 <body>
@@ -132,9 +150,11 @@
   </div>
 
   <div id="history" aria-live="polite"></div>
-  <p class="legend">Green: right letter, right spot. Yellow: right letter, wrong spot. Gray: not in the name (or already used up). From your second guess on, you have 30 seconds per guess. Spaces and hyphens count as one character; capitals, accents and apostrophes are ignored.</p>
+  <p class="legend">Green: right letter, right spot. Yellow: right letter, wrong spot. Gray: not in the name (or already used up). Spaces and hyphens count as one character; capitals, accents and apostrophes are ignored.</p>
 </main>
-
+  
+<div id="keyboard" aria-hidden="true"></div>
+  
 <script>
 // ---------------------------------------------------------------
 // SETTINGS
@@ -487,6 +507,7 @@ function addRow(guess, colors) {
     tile.textContent = ch === " " ? "␣" : ch.toUpperCase();
     row.appendChild(tile);
   });
+  updateKeyboard(guess, colors);
   historyBox.prepend(row);   // newest guess on top
 }
 
@@ -690,8 +711,45 @@ async function showStats() {
   }
 } 
 
+// ---------------------------------------------------------------
+// ON-SCREEN KEYBOARD (shows the state of every letter)
+// ---------------------------------------------------------------
+const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", " "];   // " " = the space key
+const KEY_RANK = { gray: 1, yellow: 2, green: 3 };
+const keyEls = {}, keyState = {};
+
+function buildKeyboard() {
+  const box = $("keyboard");
+  KEY_ROWS.forEach(letters => {
+    const row = document.createElement("div");
+    row.className = "keyRow";
+    for (const ch of letters) {
+      const key = document.createElement("span");
+      key.className = "key" + (ch === " " ? " wide" : "");
+      key.textContent = ch === " " ? "SPACE / HYPHEN" : ch.toUpperCase();
+      keyEls[ch] = key;
+      row.appendChild(key);
+    }
+    box.appendChild(row);
+  });
+}
+
+function updateKeyboard(guess, colors) {
+  [...guess].forEach((ch, i) => {
+    const key = keyEls[ch];
+    if (!key) return;
+    const color = colors[i];
+    if ((KEY_RANK[color] || 0) > (keyState[ch] || 0)) {   // keep the best color per letter
+      keyState[ch] = KEY_RANK[color];
+      key.classList.remove("gray", "yellow", "green");
+      key.classList.add(color);
+    }
+  });
+}
+
 // ---- start ----
 function init() {
+  buildKeyboard();
   drawFlags();
   if (PRACTICE) {
     $("dayLabel").textContent = "Practice game (not counted in the statistics)";
